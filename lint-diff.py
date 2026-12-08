@@ -53,6 +53,7 @@ import argparse
 import collections.abc
 import os
 import re
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,11 @@ INITIAL_WHITESPACE_RE = re.compile(r"[ \t]")
 
 def main() -> None:
     """Filter warnings output, to only show output for changed lines."""
+    # If the reader of standard output closes it, exit silently, as other Unix filters do,
+    # instead of raising BrokenPipeError.
+    if hasattr(signal, "SIGPIPE"):  # Windows lacks SIGPIPE.
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+
     args = parse_args()
 
     if args.warning_filename is not None:
@@ -154,7 +160,7 @@ def main() -> None:
                 if not relative_diff_warned:
                     # Flush standard output first, so that in a log that interleaves the two
                     # streams, this message follows the warnings that precede it.
-                    flush_stdout()
+                    sys.stdout.flush()
                     eprint(
                         # No spaces around string literals because this is `eprint`.
                         "warning:",
@@ -181,7 +187,7 @@ def main() -> None:
     if num_changed_line_warnings > 0:
         # Flush standard output first, so that in a log that interleaves the two streams,
         # the summary follows the warnings that it counts.
-        flush_stdout()
+        sys.stdout.flush()
         if num_changed_line_warnings == 1:
             eprint(f"{PROGRAM}: the warning above is about a changed line.")
         else:
@@ -196,21 +202,6 @@ def main() -> None:
 def eprint(*args: object, **kwargs: Any) -> None:
     """Print to stderr."""
     print(*args, file=sys.stderr, **kwargs)
-
-
-def flush_stdout() -> None:
-    """Flush standard output.
-
-    If the reader of standard output has closed it, discard the output instead of raising
-    BrokenPipeError, and redirect standard output to the null device.
-    """
-    try:
-        sys.stdout.flush()
-    except BrokenPipeError:
-        # Python flushes standard output again at exit.  Without the redirection, that
-        # flush would fail too, and Python would print a message and exit with status 120.
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, sys.stdout.fileno())
 
 
 def strip_dirs(filename: str, num_dirs: int) -> str:
