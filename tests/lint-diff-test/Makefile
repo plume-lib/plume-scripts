@@ -94,7 +94,8 @@ mixedpaths-lint-pruned.txt: mixedpaths.diff mixedpaths-lint.txt ../../lint-diff.
 # "gradleindent" test
 
 # After Gradle outputs all warnings, it prints "> Compilation failed; see the
-# compiler output below." and then prints one warning, indented by two spaces.
+# compiler output below." and then prints warnings, indented by two spaces.
+# A warning there can repeat a warning that Gradle printed earlier.
 test-gradleindent: gradleindent-lint-pruned.txt-goal gradleindent-lint-pruned.txt
 	diff $^
 
@@ -117,7 +118,8 @@ quotedsource-lint-pruned.txt: quotedsource.diff quotedsource-lint.txt ../../lint
 # "summary" test
 
 # After the warnings about changed lines, lint-diff.py prints to standard error how
-# many it output.  It prints nothing there if it outputs only a Java exception.
+# many it output, counting a repeated warning once.  It prints nothing there if it
+# outputs only a Java exception.
 test-summary: summary-stderr.txt-goal summary-stderr.txt
 	diff $^
 

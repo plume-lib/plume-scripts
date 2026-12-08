@@ -17,6 +17,7 @@ tests/lint-diff-test/javaexception-lint-pruned.txt
 tests/lint-diff-test/mixedpaths-lint-pruned.txt
 tests/lint-diff-test/quotedsource-lint-pruned.txt
 tests/lint-diff-test/reldir-lint-pruned.txt
+tests/lint-diff-test/summary-stderr.txt
 tests/lint-diff-test/words-lint.txt
 tests/lint-diff-test/words1.txt
 tests/lint-diff-test/words12.diff

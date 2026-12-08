@@ -110,9 +110,11 @@ def main() -> None:
 
     # 1 if this produced any output, 0 if not.
     status = 0
-    # The number of warnings about changed lines that this has output.  It does not count
-    # a Java exception, nor a continuation line of a multi-line warning.
-    changed_line_warnings = 0
+    # The warnings about changed lines that this has output, each with leading and trailing
+    # whitespace removed.  Gradle prints each compiler error twice, the second time indented,
+    # but this set holds it once.  The set contains neither a Java exception nor a
+    # continuation line of a multi-line warning.
+    changed_line_warnings: set[str] = set()
     # true if we just printed a warning and are looking for continuation lines to print.
     print_multiline_warning = False
 
@@ -150,6 +152,9 @@ def main() -> None:
                 and args.strip_warnings == 0
             ):
                 if not relative_diff_warned:
+                    # Flush standard output first, so that in a log that interleaves the two
+                    # streams, this message follows the warnings that precede it.
+                    flush_stdout()
                     eprint(
                         # No spaces around string literals because this is `eprint`.
                         "warning:",
@@ -162,7 +167,7 @@ def main() -> None:
             lineno = int(match.group(2))
             if filename in changed and lineno in changed[filename]:
                 should_output = True
-                changed_line_warnings += 1
+                changed_line_warnings.add(warning_line.strip())
 
         if should_output:
             print(warning_line, end="")
@@ -172,15 +177,17 @@ def main() -> None:
     if warnings is not sys.stdin:
         warnings.close()
 
-    if changed_line_warnings > 0:
+    num_changed_line_warnings = len(changed_line_warnings)
+    if num_changed_line_warnings > 0:
         # Flush standard output first, so that in a log that interleaves the two streams,
         # the summary follows the warnings that it counts.
-        sys.stdout.flush()
-        if changed_line_warnings == 1:
+        flush_stdout()
+        if num_changed_line_warnings == 1:
             eprint(f"{PROGRAM}: the warning above is about a changed line.")
         else:
             eprint(
-                f"{PROGRAM}: the {changed_line_warnings} warnings above are about changed lines."
+                f"{PROGRAM}: the {num_changed_line_warnings} warnings above"
+                " are about changed lines."
             )
 
     sys.exit(status)
@@ -189,6 +196,21 @@ def main() -> None:
 def eprint(*args: object, **kwargs: Any) -> None:
     """Print to stderr."""
     print(*args, file=sys.stderr, **kwargs)
+
+
+def flush_stdout() -> None:
+    """Flush standard output.
+
+    If the reader of standard output has closed it, discard the output instead of raising
+    BrokenPipeError, and redirect standard output to the null device.
+    """
+    try:
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # Python flushes standard output again at exit.  Without the redirection, that
+        # flush would fail too, and Python would print a message and exit with status 120.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
 
 
 def strip_dirs(filename: str, num_dirs: int) -> str:
