@@ -18,6 +18,10 @@
 #         If warnings.txt is omitted, use standard input.
 # Output: all lines in warnings.txt that are on a changed line.
 #         Output status is 1 if it produced any output, 0 if not, 2 if error.
+#         If it outputs any warning about a changed line, it then prints to
+#         standard error how many it output, as in
+#         "lint-diff.py: the 3 warnings above are about changed lines.", so
+#         that a reader of a log sees why the program that runs this failed.
 # Options: --guess-strip means guess values for --strip-diff and --strip-warnings.
 #          --strip-diff=N means to ignore N leading "/" in diff.txt.
 #          --strip-warnings=N means to ignore N leading "/" in warnings.txt.
@@ -106,6 +110,9 @@ def main() -> None:
 
     # 1 if this produced any output, 0 if not.
     status = 0
+    # The number of warnings about changed lines that this has output.  It does not count
+    # a Java exception, nor a continuation line of a multi-line warning.
+    changed_line_warnings = 0
     # true if we just printed a warning and are looking for continuation lines to print.
     print_multiline_warning = False
 
@@ -155,6 +162,7 @@ def main() -> None:
             lineno = int(match.group(2))
             if filename in changed and lineno in changed[filename]:
                 should_output = True
+                changed_line_warnings += 1
 
         if should_output:
             print(warning_line, end="")
@@ -163,6 +171,17 @@ def main() -> None:
 
     if warnings is not sys.stdin:
         warnings.close()
+
+    if changed_line_warnings > 0:
+        # Flush standard output first, so that in a log that interleaves the two streams,
+        # the summary follows the warnings that it counts.
+        sys.stdout.flush()
+        if changed_line_warnings == 1:
+            eprint(f"{PROGRAM}: the warning above is about a changed line.")
+        else:
+            eprint(
+                f"{PROGRAM}: the {changed_line_warnings} warnings above are about changed lines."
+            )
 
     sys.exit(status)
 
