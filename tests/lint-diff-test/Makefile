@@ -3,7 +3,7 @@
 all: test
 
 test: test-words test-reldir test-guessstrip test-javaexception test-incomparable \
-  test-mixedpaths test-gradleindent test-quotedsource
+  test-mixedpaths test-gradleindent test-quotedsource test-summary
 
 
 # "words" test
@@ -94,7 +94,8 @@ mixedpaths-lint-pruned.txt: mixedpaths.diff mixedpaths-lint.txt ../../lint-diff.
 # "gradleindent" test
 
 # After Gradle outputs all warnings, it prints "> Compilation failed; see the
-# compiler output below." and then prints one warning, indented by two spaces.
+# compiler output below." and then prints warnings, indented by two spaces.
+# A warning there can repeat a warning that Gradle printed earlier.
 test-gradleindent: gradleindent-lint-pruned.txt-goal gradleindent-lint-pruned.txt
 	diff $^
 
@@ -114,8 +115,23 @@ quotedsource-lint-pruned.txt: quotedsource.diff quotedsource-lint.txt ../../lint
 	../../lint-diff.py --context=0 quotedsource.diff quotedsource-lint.txt > $@ || true
 
 
+# "summary" test
+
+# After the warnings about changed lines, lint-diff.py prints to standard error how
+# many it output, counting a repeated warning once.  It prints nothing there if it
+# outputs only a Java exception.
+test-summary: summary-stderr.txt-goal summary-stderr.txt
+	diff $^
+
+summary-stderr.txt: gradleindent.diff gradleindent-lint.txt guessstrip.diff guessstrip-lint.txt \
+  javaexception.diff javaexception-lint.txt ../../lint-diff.py
+	(../../lint-diff.py --context=0 gradleindent.diff gradleindent-lint.txt 2>&1 > /dev/null || true) > $@
+	(../../lint-diff.py --guess-strip guessstrip.diff guessstrip-lint.txt 2>&1 > /dev/null || true) >> $@
+	(../../lint-diff.py --guess-strip javaexception.diff javaexception-lint.txt 2>&1 > /dev/null || true) >> $@
+
+
 # Miscellaneous targets
 
 # The `clean` target would be simpler if all generated files were put in a subdirectory.
 clean:
-	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt
+	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt

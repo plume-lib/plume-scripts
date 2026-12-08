@@ -18,6 +18,10 @@
 #         If warnings.txt is omitted, use standard input.
 # Output: all lines in warnings.txt that are on a changed line.
 #         Output status is 1 if it produced any output, 0 if not, 2 if error.
+#         If it outputs any warning about a changed line, it then prints to
+#         standard error how many it output, as in
+#         "lint-diff.py: the 3 warnings above are about changed lines.", so
+#         that a reader of a log sees why the program that runs this failed.
 # Options: --guess-strip means guess values for --strip-diff and --strip-warnings.
 #          --strip-diff=N means to ignore N leading "/" in diff.txt.
 #          --strip-warnings=N means to ignore N leading "/" in warnings.txt.
@@ -49,6 +53,7 @@ import argparse
 import collections.abc
 import os
 import re
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -80,6 +85,11 @@ INITIAL_WHITESPACE_RE = re.compile(r"[ \t]")
 
 def main() -> None:
     """Filter warnings output, to only show output for changed lines."""
+    # If the reader of standard output closes it, exit silently, as other Unix filters do,
+    # instead of raising BrokenPipeError.
+    if hasattr(signal, "SIGPIPE"):  # Windows lacks SIGPIPE.
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+
     args = parse_args()
 
     if args.warning_filename is not None:
@@ -106,6 +116,11 @@ def main() -> None:
 
     # 1 if this produced any output, 0 if not.
     status = 0
+    # The warnings about changed lines that this has output, each with leading and trailing
+    # whitespace removed.  Gradle prints each compiler error twice, the second time indented,
+    # but this set holds it once.  The set contains neither a Java exception nor a
+    # continuation line of a multi-line warning.
+    changed_line_warnings: set[str] = set()
     # true if we just printed a warning and are looking for continuation lines to print.
     print_multiline_warning = False
 
@@ -143,6 +158,9 @@ def main() -> None:
                 and args.strip_warnings == 0
             ):
                 if not relative_diff_warned:
+                    # Flush standard output first, so that in a log that interleaves the two
+                    # streams, this message follows the warnings that precede it.
+                    sys.stdout.flush()
                     eprint(
                         # No spaces around string literals because this is `eprint`.
                         "warning:",
@@ -155,6 +173,7 @@ def main() -> None:
             lineno = int(match.group(2))
             if filename in changed and lineno in changed[filename]:
                 should_output = True
+                changed_line_warnings.add(warning_line.strip())
 
         if should_output:
             print(warning_line, end="")
@@ -163,6 +182,19 @@ def main() -> None:
 
     if warnings is not sys.stdin:
         warnings.close()
+
+    num_changed_line_warnings = len(changed_line_warnings)
+    if num_changed_line_warnings > 0:
+        # Flush standard output first, so that in a log that interleaves the two streams,
+        # the summary follows the warnings that it counts.
+        sys.stdout.flush()
+        if num_changed_line_warnings == 1:
+            eprint(f"{PROGRAM}: the warning above is about a changed line.")
+        else:
+            eprint(
+                f"{PROGRAM}: the {num_changed_line_warnings} warnings above"
+                " are about changed lines."
+            )
 
     sys.exit(status)
 
