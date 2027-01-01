@@ -3,7 +3,11 @@
 all: test
 
 test: test-words test-reldir test-guessstrip test-javaexception test-incomparable \
-  test-mixedpaths test-gradleindent test-quotedsource test-summary
+  test-mixedpaths test-outsiderepo test-outsideandinside test-gitprefix test-gradleindent \
+  test-quotedsource test-summary
+
+# If a recipe fails, don't leave its output file, which would make the next run skip the recipe.
+.DELETE_ON_ERROR:
 
 
 # "words" test
@@ -80,15 +84,49 @@ incomparable-lint-pruned.txt: incomparable.diff incomparable-lint.txt ../../lint
 
 # "mixedpaths" test
 
-# The lint tool reports some paths relative to the repository and others as
-# absolute paths, so they have no common prefix.
+# The lint output contains both relative paths and absolute paths, as when it
+# holds the output of two tools, so no one pair of strip values suits them all.
 test-mixedpaths: mixedpaths-lint-pruned.txt-goal mixedpaths-lint-pruned.txt
 	diff $^
 
-# Discard standard error, which contains an expected warning that the diff uses
-# relative paths but the lint output uses absolute paths.
 mixedpaths-lint-pruned.txt: mixedpaths.diff mixedpaths-lint.txt ../../lint-diff.py
-	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff mixedpaths-lint.txt > $@ 2>/dev/null || true
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff mixedpaths-lint.txt > $@ || true
+
+
+# "outsiderepo" test
+
+# An absolute path is outside the repository but has the same basename as a
+# changed file.  No warning is about a changed line.
+test-outsiderepo: outsiderepo-lint-pruned.txt-goal outsiderepo-lint-pruned.txt
+	diff $^
+
+# There is no `|| true` because lint-diff.py should succeed.  Since the goal file is
+# empty, `|| true` would make this test pass even if lint-diff.py crashed.
+outsiderepo-lint-pruned.txt: mixedpaths.diff outsiderepo-lint.txt ../../lint-diff.py
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsiderepo-lint.txt > $@
+
+
+# "outsideandinside" test
+
+# Like the "outsiderepo" test, but another absolute path, which has more
+# directories, is inside the repository.
+test-outsideandinside: outsideandinside-lint-pruned.txt-goal outsideandinside-lint-pruned.txt
+	diff $^
+
+outsideandinside-lint-pruned.txt: mixedpaths.diff outsideandinside-lint.txt ../../lint-diff.py
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsideandinside-lint.txt > $@ || true
+
+
+# "gitprefix" test
+
+# A relative path contains a directory (say, a symbolic link to the repository)
+# named "b", which matches the "b/" prefix that git adds to file names in a diff.
+# The absolute path does not contain "b".
+test-gitprefix: gitprefix-lint-pruned.txt-goal gitprefix-lint-pruned.txt
+	diff $^
+
+gitprefix-lint-pruned.txt: mixedpaths.diff gitprefix-lint.txt ../../lint-diff.py
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff gitprefix-lint.txt > $@ || true
 
 
 # "gradleindent" test
@@ -134,4 +172,4 @@ summary-stderr.txt: gradleindent.diff gradleindent-lint.txt guessstrip.diff gues
 
 # The `clean` target would be simpler if all generated files were put in a subdirectory.
 clean:
-	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt
+	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt outsiderepo-lint-pruned.txt outsideandinside-lint-pruned.txt gitprefix-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt

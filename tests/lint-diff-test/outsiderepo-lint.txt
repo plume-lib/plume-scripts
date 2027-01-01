@@ -1,0 +1,2 @@
+core/src/Foo.java:100: warning: [method] no doc comment for m
+/opt/sdk/Bar.java:4: warning: [field] no doc comment for sdkField
