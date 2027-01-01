@@ -80,15 +80,13 @@ incomparable-lint-pruned.txt: incomparable.diff incomparable-lint.txt ../../lint
 
 # "mixedpaths" test
 
-# The lint tool reports some paths relative to the repository and others as
-# absolute paths, so they have no common prefix.
+# The lint output contains both relative paths and absolute paths, as when it
+# holds the output of two tools, so no one pair of strip values suits them all.
 test-mixedpaths: mixedpaths-lint-pruned.txt-goal mixedpaths-lint-pruned.txt
 	diff $^
 
-# Discard standard error, which contains an expected warning that the diff uses
-# relative paths but the lint output uses absolute paths.
 mixedpaths-lint-pruned.txt: mixedpaths.diff mixedpaths-lint.txt ../../lint-diff.py
-	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff mixedpaths-lint.txt > $@ 2>/dev/null || true
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff mixedpaths-lint.txt > $@ || true
 
 
 # "gradleindent" test

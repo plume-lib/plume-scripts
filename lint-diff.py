@@ -23,6 +23,8 @@
 #         "lint-diff.py: the 3 warnings above are about changed lines.", so
 #         that a reader of a log sees why the program that runs this failed.
 # Options: --guess-strip means guess values for --strip-diff and --strip-warnings.
+#              Guesses separately for the absolute and for the relative file names
+#              in warnings.txt, because one file can hold the output of several tools.
 #          --strip-diff=N means to ignore N leading "/" in diff.txt.
 #          --strip-warnings=N means to ignore N leading "/" in warnings.txt.
 #              Affects matching, but not output, of lines.
@@ -56,7 +58,7 @@ import re
 import signal
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 PROGRAM = Path(__file__).name
 
@@ -83,6 +85,15 @@ INDENTED_WARNING_RE = re.compile(r"[ \t]*[^:\s\"'`()\[\]{},;=]*:[0-9]+:")
 INITIAL_WHITESPACE_RE = re.compile(r"[ \t]")
 
 
+class Strip(NamedTuple):
+    """How many leading directories to ignore in file names."""
+
+    diff: int
+    """The number of leading "/" to ignore in a file name in the diff."""
+    warnings: int
+    """The number of leading "/" to ignore in a file name in the warnings."""
+
+
 def main() -> None:
     """Filter warnings output, to only show output for changed lines."""
     # If the reader of standard output closes it, exit silently, as other Unix filters do,
@@ -97,12 +108,17 @@ def main() -> None:
         if warning_path.is_file() and warning_path.stat().st_size == 0:
             sys.exit(0)
 
-    # A dictionary from file names to a set of ints (line numbers for changed lines).
-    changed = changed_lines(args)
+    # For each `Strip.diff` value, a dictionary from file names to a set of ints (line numbers for
+    # changed lines).
+    changed_by_strip = {
+        strip_diff: changed_lines(args, strip_diff)
+        for strip_diff in sorted({strip.diff for strip in args.strips.values()})
+    }
 
     if DEBUG:
-        for filename in sorted(changed):
-            print(filename, sorted(changed[filename]))
+        for changed in changed_by_strip.values():
+            for filename in sorted(changed):
+                print(filename, sorted(changed[filename]))
 
     # True if a warning has been issued about relative directories.
     relative_diff_warned = warn_relative_diff(args)
@@ -144,19 +160,17 @@ def main() -> None:
 
         match = FILENAME_LINENO_RE.match(warning_line)
         if match:
+            strip = args.strips[Path(match.group(1)).is_absolute()]
+            changed = changed_by_strip[strip.diff]
             try:
-                filename = strip_dirs(match.group(1), args.strip_warnings)
+                filename = strip_dirs(match.group(1), strip.warnings)
             except TypeError:
                 filename = "warnings filename above common directory"
                 ## It's not an error; it just means this file doesn't appear in warnings output.
                 # eprint('Bad --strip-warnings={0} ; line has fewer "/": {1}'.format(
                 #   strip_warnings, match.group(1)))
                 # sys.exit(2)
-            if (
-                filename.startswith("/")
-                and args.relative_diff is not None
-                and args.strip_warnings == 0
-            ):
+            if filename.startswith("/") and args.relative_diff is not None and strip.warnings == 0:
                 if not relative_diff_warned:
                     # Flush standard output first, so that in a log that interleaves the two
                     # streams, this message follows the warnings that precede it.
@@ -347,16 +361,24 @@ def guess_strip_filenames(
     return min(candidates, key=pair_key)
 
 
-def guess_strip_files(diff_file: str, warning_file: str) -> tuple[int, int, str, str]:
+def guess_strip_files(
+    diff_file: str, warning_file: str, *, absolute: bool
+) -> tuple[int, int, str, str]:
     """Match subdirectory structure.
 
-    Arguments are files produced by diff and a lint tool, respectively.
+    Args:
+        diff_file: a file produced by diff.
+        warning_file: a file produced by one or more lint tools.
+        absolute: if True, use only the absolute file names in `warning_file`; if False, use only
+            the relative ones.
 
     Returns:
         A 4-tuple of 2 integers and 2 strings, as for `min_strips`.
     """
     diff_files = diff_filenames(diff_file)
-    warning_files = warning_filenames(warning_file)
+    warning_files = {
+        file for file in warning_filenames(warning_file) if Path(file).is_absolute() == absolute
+    }
     result = guess_strip_filenames(diff_files, warning_files)
     diff_prefix = commonpath(diff_files)
     try:
@@ -492,21 +514,27 @@ def parse_args() -> argparse.Namespace:
         eprint(PROGRAM, 'needs "warnings.txt" file argument when --guess-strip is provided')
         sys.exit(2)
 
+    # Maps from whether a file name in the warnings is absolute to the `Strip` for it.
+    args.strips = dict.fromkeys((False, True), Strip(args.strip_diff, args.strip_warnings))
     if args.guess_strip:
-        guessed_strip = guess_strip_files(args.diff_filename, args.warning_filename)
-        if guessed_strip[0] == 1000:
-            if DEBUG:
-                eprint(
-                    "lint-diff.py: --guess-strip failed to guess values (maybe no files in common?)"
-                )
-        else:
-            args.strip_diff = guessed_strip[0]
-            args.strip_warnings = guessed_strip[1]
-            if DEBUG:
-                eprint(
-                    "lint-diff.py inferred "
-                    f"--strip-diff={args.strip_diff} --strip-warnings={args.strip_warnings}"
-                )
+        for absolute in args.strips:
+            kind = "absolute" if absolute else "relative"
+            guessed_strip = guess_strip_files(
+                args.diff_filename, args.warning_filename, absolute=absolute
+            )
+            if guessed_strip[0] == 1000:
+                if DEBUG:
+                    eprint(
+                        f"lint-diff.py: --guess-strip failed to guess values for {kind} file names"
+                        " (maybe no files in common?)"
+                    )
+            else:
+                args.strips[absolute] = Strip(guessed_strip[0], guessed_strip[1])
+                if DEBUG:
+                    eprint(
+                        f"lint-diff.py inferred, for {kind} file names, "
+                        f"--strip-diff={guessed_strip[0]} --strip-warnings={guessed_strip[1]}"
+                    )
 
     # A filename if the diff filenames start with "a/" and "b/", otherwise None.
     # Is set by changed_lines().
@@ -515,8 +543,12 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def changed_lines(args: argparse.Namespace) -> dict[str, set[int]]:
+def changed_lines(args: argparse.Namespace, strip_diff: int) -> dict[str, set[int]]:
     """Return a dictionary from file names to a set of ints (line numbers for changed lines).
+
+    Args:
+        args: the parsed command-line arguments.
+        strip_diff: the number of leading "/" to ignore in each file name in the diff.
 
     Returns:
         a dictionary from file names to a set of ints (line numbers for changed lines).
@@ -546,7 +578,7 @@ def changed_lines(args: argparse.Namespace) -> dict[str, set[int]]:
                     if match.group(1).startswith("b/"):  # heuristic
                         args.relative_diff = diff_line
                     try:
-                        filename = strip_dirs(match.group(1), args.strip_diff)
+                        filename = strip_dirs(match.group(1), strip_diff)
                     except TypeError:
                         filename = "diff filename above common directory"
                         ## Not an error; it just means this file doesn't appear in warnings output.
@@ -595,7 +627,7 @@ def warn_relative_diff(args: argparse.Namespace) -> bool:
         a boolean.
     """
     result = False
-    if args.relative_diff is not None and args.strip_diff == 0:
+    if args.relative_diff is not None and args.strips[True].diff == 0:
         # This is usually not an error, so don't warn.
         if DEBUG:
             eprint(
