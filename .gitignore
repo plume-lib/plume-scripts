@@ -15,6 +15,8 @@ tests/lint-diff-test/guessstrip-lint-pruned.txt
 tests/lint-diff-test/incomparable-lint-pruned.txt
 tests/lint-diff-test/javaexception-lint-pruned.txt
 tests/lint-diff-test/mixedpaths-lint-pruned.txt
+tests/lint-diff-test/outsideandinside-lint-pruned.txt
+tests/lint-diff-test/outsiderepo-lint-pruned.txt
 tests/lint-diff-test/quotedsource-lint-pruned.txt
 tests/lint-diff-test/reldir-lint-pruned.txt
 tests/lint-diff-test/summary-stderr.txt

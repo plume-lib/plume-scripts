@@ -342,19 +342,23 @@ def warning_filenames(warning_filename: str) -> set[str]:
 
 
 def guess_strip_filenames(
-    diff_filenames: set[str], warning_filenames: set[str]
+    diff_filenames: set[str], warning_filenames: set[str], max_strip_diff: int
 ) -> tuple[int, int, str, str]:
     """Match subdirectory structure.
 
-    Arguments are two lists of file names.
+    Args:
+        diff_filenames: the file names in a diff.
+        warning_filenames: the file names in the output of one or more lint tools.
+        max_strip_diff: the maximum number of leading "/" to ignore in a file name in the diff.
 
     Returns:
         A 4-tuple of 2 integers and 2 strings, as for `min_strips`.
     """
     candidates = [
-        min_strips(diff_filename, warning_filename)
+        candidate
         for diff_filename in diff_filenames
         for warning_filename in warning_filenames
+        if (candidate := min_strips(diff_filename, warning_filename))[0] <= max_strip_diff
     ]
     if not candidates:
         return (1000, 1000, "no files seen yet", "no files seen yet")
@@ -362,7 +366,7 @@ def guess_strip_filenames(
 
 
 def guess_strip_files(
-    diff_file: str, warning_file: str, *, absolute: bool
+    diff_file: str, warning_file: str, *, absolute: bool, max_strip_diff: int
 ) -> tuple[int, int, str, str]:
     """Match subdirectory structure.
 
@@ -371,6 +375,7 @@ def guess_strip_files(
         warning_file: a file produced by one or more lint tools.
         absolute: if True, use only the absolute file names in `warning_file`; if False, use only
             the relative ones.
+        max_strip_diff: the maximum number of leading "/" to ignore in a file name in the diff.
 
     Returns:
         A 4-tuple of 2 integers and 2 strings, as for `min_strips`.
@@ -379,7 +384,7 @@ def guess_strip_files(
     warning_files = {
         file for file in warning_filenames(warning_file) if Path(file).is_absolute() == absolute
     }
-    result = guess_strip_filenames(diff_files, warning_files)
+    result = guess_strip_filenames(diff_files, warning_files, max_strip_diff)
     diff_prefix = commonpath(diff_files)
     try:
         warnings_prefix = commonpath(warning_files)
@@ -517,11 +522,21 @@ def parse_args() -> argparse.Namespace:
     # Maps from whether a file name in the warnings is absolute to the `Strip` for it.
     args.strips = dict.fromkeys((False, True), Strip(args.strip_diff, args.strip_warnings))
     if args.guess_strip:
-        for absolute in args.strips:
+        # An absolute file name usually contains the whole path of the file within the repository,
+        # but a relative file name might omit leading directories of that path.  So, an absolute
+        # file name that requires stripping more from the diff than the relative file names do is
+        # probably an unrelated file, outside the repository, that has the same basename.
+        # Therefore, guess for the relative file names first, and use that guess as a limit.
+        max_strip_diff = 1000  # no limit
+        for absolute in (False, True):
             kind = "absolute" if absolute else "relative"
             guessed_strip = guess_strip_files(
-                args.diff_filename, args.warning_filename, absolute=absolute
+                args.diff_filename,
+                args.warning_filename,
+                absolute=absolute,
+                max_strip_diff=max_strip_diff,
             )
+            max_strip_diff = guessed_strip[0]
             if guessed_strip[0] == 1000:
                 if DEBUG:
                     eprint(

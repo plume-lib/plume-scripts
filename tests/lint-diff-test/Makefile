@@ -3,7 +3,7 @@
 all: test
 
 test: test-words test-reldir test-guessstrip test-javaexception test-incomparable \
-  test-mixedpaths test-gradleindent test-quotedsource test-summary
+  test-mixedpaths test-outsiderepo test-outsideandinside test-gradleindent test-quotedsource test-summary
 
 
 # "words" test
@@ -89,6 +89,28 @@ mixedpaths-lint-pruned.txt: mixedpaths.diff mixedpaths-lint.txt ../../lint-diff.
 	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff mixedpaths-lint.txt > $@ || true
 
 
+# "outsiderepo" test
+
+# An absolute path is outside the repository but has the same basename as a
+# changed file.  No warning is about a changed line.
+test-outsiderepo: outsiderepo-lint-pruned.txt-goal outsiderepo-lint-pruned.txt
+	diff $^
+
+outsiderepo-lint-pruned.txt: mixedpaths.diff outsiderepo-lint.txt ../../lint-diff.py
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsiderepo-lint.txt > $@ || true
+
+
+# "outsideandinside" test
+
+# Like the "outsiderepo" test, but another absolute path, which has more
+# directories, is inside the repository.
+test-outsideandinside: outsideandinside-lint-pruned.txt-goal outsideandinside-lint-pruned.txt
+	diff $^
+
+outsideandinside-lint-pruned.txt: mixedpaths.diff outsideandinside-lint.txt ../../lint-diff.py
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsideandinside-lint.txt > $@ || true
+
+
 # "gradleindent" test
 
 # After Gradle outputs all warnings, it prints "> Compilation failed; see the
@@ -132,4 +154,4 @@ summary-stderr.txt: gradleindent.diff gradleindent-lint.txt guessstrip.diff gues
 
 # The `clean` target would be simpler if all generated files were put in a subdirectory.
 clean:
-	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt
+	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt outsiderepo-lint-pruned.txt outsideandinside-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt
