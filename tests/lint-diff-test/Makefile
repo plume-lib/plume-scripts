@@ -3,7 +3,11 @@
 all: test
 
 test: test-words test-reldir test-guessstrip test-javaexception test-incomparable \
-  test-mixedpaths test-outsiderepo test-outsideandinside test-gradleindent test-quotedsource test-summary
+  test-mixedpaths test-outsiderepo test-outsideandinside test-gitprefix test-gradleindent \
+  test-quotedsource test-summary
+
+# If a recipe fails, don't leave its output file, which would make the next run skip the recipe.
+.DELETE_ON_ERROR:
 
 
 # "words" test
@@ -96,8 +100,10 @@ mixedpaths-lint-pruned.txt: mixedpaths.diff mixedpaths-lint.txt ../../lint-diff.
 test-outsiderepo: outsiderepo-lint-pruned.txt-goal outsiderepo-lint-pruned.txt
 	diff $^
 
+# There is no `|| true` because lint-diff.py should succeed.  Since the goal file is
+# empty, `|| true` would make this test pass even if lint-diff.py crashed.
 outsiderepo-lint-pruned.txt: mixedpaths.diff outsiderepo-lint.txt ../../lint-diff.py
-	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsiderepo-lint.txt > $@ || true
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsiderepo-lint.txt > $@
 
 
 # "outsideandinside" test
@@ -109,6 +115,18 @@ test-outsideandinside: outsideandinside-lint-pruned.txt-goal outsideandinside-li
 
 outsideandinside-lint-pruned.txt: mixedpaths.diff outsideandinside-lint.txt ../../lint-diff.py
 	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff outsideandinside-lint.txt > $@ || true
+
+
+# "gitprefix" test
+
+# A relative path contains a directory (say, a symbolic link to the repository)
+# named "b", which matches the "b/" prefix that git adds to file names in a diff.
+# The absolute path does not contain "b".
+test-gitprefix: gitprefix-lint-pruned.txt-goal gitprefix-lint-pruned.txt
+	diff $^
+
+gitprefix-lint-pruned.txt: mixedpaths.diff gitprefix-lint.txt ../../lint-diff.py
+	../../lint-diff.py --guess-strip --context=0 mixedpaths.diff gitprefix-lint.txt > $@ || true
 
 
 # "gradleindent" test
@@ -154,4 +172,4 @@ summary-stderr.txt: gradleindent.diff gradleindent-lint.txt guessstrip.diff gues
 
 # The `clean` target would be simpler if all generated files were put in a subdirectory.
 clean:
-	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt outsiderepo-lint-pruned.txt outsideandinside-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt
+	rm -f words1.txt words2.txt words12.diff words-lint.txt words2-lint.txt words2-lint-pruned.txt words2-lint-pruned.txt-goal words2-lint.txt-goal-pruned words2-lint.txt-pruned words2-lint-pruned.txt-goal-nofilename words2-lint-pruned.txt-nofilename reldir-lint-pruned.txt guessstrip-lint-pruned.txt javaexception-lint-pruned.txt incomparable-lint-pruned.txt mixedpaths-lint-pruned.txt outsiderepo-lint-pruned.txt outsideandinside-lint-pruned.txt gitprefix-lint-pruned.txt gradleindent-lint-pruned.txt quotedsource-lint-pruned.txt summary-stderr.txt

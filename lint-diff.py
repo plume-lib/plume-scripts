@@ -350,16 +350,20 @@ def guess_strip_filenames(
         diff_filenames: the file names in a diff.
         warning_filenames: the file names in the output of one or more lint tools.
         max_strip_diff: the maximum number of leading "/" to ignore in a file name in the diff.
+            Ignoring just the "b/" prefix that git adds is always permitted.
 
     Returns:
         A 4-tuple of 2 integers and 2 strings, as for `min_strips`.
     """
-    candidates = [
-        candidate
-        for diff_filename in diff_filenames
-        for warning_filename in warning_filenames
-        if (candidate := min_strips(diff_filename, warning_filename))[0] <= max_strip_diff
-    ]
+    candidates = []
+    for diff_filename in diff_filenames:
+        # The "b/" that git adds is not a directory in the repository.
+        git_prefix_strip = 1 if diff_filename.startswith("b/") else 0
+        limit = max(max_strip_diff, git_prefix_strip)
+        for warning_filename in warning_filenames:
+            candidate = min_strips(diff_filename, warning_filename)
+            if candidate[0] <= limit:
+                candidates.append(candidate)
     if not candidates:
         return (1000, 1000, "no files seen yet", "no files seen yet")
     return min(candidates, key=pair_key)
@@ -376,6 +380,7 @@ def guess_strip_files(
         absolute: if True, use only the absolute file names in `warning_file`; if False, use only
             the relative ones.
         max_strip_diff: the maximum number of leading "/" to ignore in a file name in the diff.
+            Ignoring just the "b/" prefix that git adds is always permitted.
 
     Returns:
         A 4-tuple of 2 integers and 2 strings, as for `min_strips`.

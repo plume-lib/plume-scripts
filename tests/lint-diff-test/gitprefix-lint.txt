@@ -1,0 +1,2 @@
+../../../../../../b/core/src/Foo.java:100: warning: [method] no doc comment for m
+/home/user/repo/util/src/Bar.java:4: warning: [field] no doc comment for newBarField
